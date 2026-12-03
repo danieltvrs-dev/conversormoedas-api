@@ -1,6 +1,6 @@
-fastapi
-uvicorn[standard]
-httpx
-sqlalchemy
-psycopg2-binary
-python-dotenv
+fastapi==0.165.1
+uvicorn[standard]==0.55.0
+httpx==0.29.0
+sqlalchemy==2.1.9
+psycopg2-binary==2.9.13
+python-dotenv==1.2.4
