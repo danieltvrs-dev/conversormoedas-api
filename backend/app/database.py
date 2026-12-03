@@ -13,14 +13,30 @@ logger = logging.getLogger("uvicorn.error")
 Base = declarative_base()
 
 
+def _normalizar_url(url: str) -> str:
+    # Fixa o driver psycopg2 (o do requirements.txt): a partir do SQLAlchemy 2.1
+    # o padrão de "postgresql://" passou a ser o psycopg 3. Também aceita o
+    # prefixo antigo "postgres://", que alguns provedores ainda entregam.
+    for prefixo in ("postgres://", "postgresql://"):
+        if url.startswith(prefixo):
+            return "postgresql+psycopg2://" + url[len(prefixo):]
+    return url
+
+
 def _criar_engine():
     if not DATABASE_URL:
         return None
+    url = _normalizar_url(DATABASE_URL)
     opcoes = {"pool_pre_ping": True}
-    if DATABASE_URL.startswith("postgres"):
+    if url.startswith("postgresql"):
         # Evita que uma conexão travada segure a requisição (ou a subida da API).
         opcoes["connect_args"] = {"connect_timeout": 5}
-    return create_engine(DATABASE_URL, **opcoes)
+    try:
+        return create_engine(url, **opcoes)
+    except Exception as erro:
+        # URL inválida ou driver ausente não podem derrubar a API inteira.
+        logger.error("DATABASE_URL inválida (%s): histórico desativado.", erro)
+        return None
 
 
 engine = _criar_engine()
