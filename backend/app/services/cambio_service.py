@@ -1,9 +1,12 @@
+import logging
 import time
 from datetime import datetime
 
 import httpx
 
 from app.config import AWESOMEAPI_KEY
+
+logger = logging.getLogger("uvicorn.error")
 
 URL_BASE = "https://economia.awesomeapi.com.br/json"
 _HEADERS_AWESOMEAPI = (
@@ -48,6 +51,38 @@ class ErroCambio(Exception):
         super().__init__(mensagem)
         self.mensagem = mensagem
         self.status = status
+
+
+def _get_awesomeapi(caminho: str) -> httpx.Response:
+    """Consulta a AwesomeAPI e devolve a resposta 200, ou lança ErroCambio.
+
+    Se a chave configurada for recusada (expirada ou inválida), repete a
+    chamada sem ela: os endpoints públicos funcionam sem chave, só com
+    limite de uso menor.
+    """
+    url = f"{URL_BASE}/{caminho}"
+    try:
+        resposta = httpx.get(url, timeout=10, headers=_HEADERS_AWESOMEAPI)
+        if resposta.status_code in (401, 403) and _HEADERS_AWESOMEAPI:
+            logger.warning(
+                "AwesomeAPI recusou a AWESOMEAPI_KEY (HTTP %d); "
+                "repetindo sem a chave.",
+                resposta.status_code,
+            )
+            resposta = httpx.get(url, timeout=10)
+    except httpx.RequestError as erro:
+        logger.warning("Falha de rede ao consultar a AwesomeAPI: %s", erro)
+        raise ErroCambio("Serviço de câmbio indisponível no momento.")
+
+    if resposta.status_code != 200:
+        logger.warning(
+            "AwesomeAPI respondeu HTTP %d para %s: %s",
+            resposta.status_code,
+            caminho,
+            resposta.text[:200],
+        )
+        raise ErroCambio("Serviço de câmbio indisponível no momento.")
+    return resposta
 
 
 def listar_moedas() -> list[dict]:
@@ -100,17 +135,7 @@ def _consultar_awesomeapi(moedas: list[str]) -> dict[str, tuple[float, str]]:
         return em_cache
 
     pares = ",".join(f"{moeda}-BRL" for moeda in moedas)
-    try:
-        resposta = httpx.get(
-            f"{URL_BASE}/last/{pares}",
-            timeout=10,
-            headers=_HEADERS_AWESOMEAPI,
-        )
-    except httpx.RequestError:
-        raise ErroCambio("Serviço de câmbio indisponível no momento.")
-
-    if resposta.status_code != 200:
-        raise ErroCambio("Serviço de câmbio indisponível no momento.")
+    resposta = _get_awesomeapi(f"last/{pares}")
 
     try:
         dados = resposta.json()
@@ -159,17 +184,7 @@ def _serie_diaria(moeda: str, dias: int) -> dict | None:
     if em_cache is not None:
         return em_cache
 
-    try:
-        resposta = httpx.get(
-            f"{URL_BASE}/daily/{moeda}-BRL/{dias}",
-            timeout=10,
-            headers=_HEADERS_AWESOMEAPI,
-        )
-    except httpx.RequestError:
-        raise ErroCambio("Serviço de câmbio indisponível no momento.")
-
-    if resposta.status_code != 200:
-        raise ErroCambio("Serviço de câmbio indisponível no momento.")
+    resposta = _get_awesomeapi(f"daily/{moeda}-BRL/{dias}")
 
     try:
         serie = {}
