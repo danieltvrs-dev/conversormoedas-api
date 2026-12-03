@@ -46,7 +46,7 @@ A primeira conversão pode demorar uns 50 segundos: o backend gratuito do Render
 | Frontend | React 19, Vite, TailwindCSS, React Router, Axios, Recharts |
 | Backend | Python, FastAPI, SQLAlchemy, httpx, Pydantic |
 | Banco | PostgreSQL |
-| Deploy | Render (frontend, backend e banco), com `render.yaml` |
+| Deploy | Render (frontend e backend), com `render.yaml`, e Neon (banco) |
 
 As cotações vêm da [AwesomeAPI](https://docs.awesomeapi.com.br/api-de-moedas), API brasileira gratuita.
 
@@ -79,8 +79,11 @@ A AwesomeAPI não tem todos os pares de moedas (por exemplo, `BTC-JPY` e `BRL-BT
 **Por que tem cache em memória das cotações**
 O frontend converte ao digitar, o que dispararia uma chamada à AwesomeAPI a cada tecla. Como ela tem limite de uso, o backend guarda em memória as respostas por 5 minutos (cotações atuais) e 1 hora (séries diárias). Reduz drasticamente as chamadas e mantém a experiência instantânea.
 
-**Por que o startup do backend tem retry de banco**
-Em ambientes onde o banco é provisionado em paralelo com o serviço (como no Render), a primeira conexão pode falhar antes do banco estar aceitando conexões. O `criar_tabelas` tenta até 10 vezes, com espera entre tentativas, e o backend sobe assim que o banco responde.
+**Por que a API sobe mesmo sem banco**
+O câmbio não depende do banco, então uma falha no PostgreSQL não deve derrubar o site inteiro. Na subida, o `criar_tabelas` tenta conectar algumas vezes e, se o banco não responder, só registra o aviso no log. As rotas de câmbio seguem funcionando, o histórico responde 503 e cada novo acesso a ele tenta reconectar, sem precisar de redeploy quando o banco volta.
+
+**Por que o banco fica no Neon e não no Render**
+O PostgreSQL gratuito do Render expira 30 dias depois de criado. O plano gratuito do Neon não expira e suspende o processamento quando fica ocioso, acordando sozinho no próximo acesso.
 
 ## Como rodar localmente
 
@@ -137,7 +140,9 @@ O site abre em `http://localhost:5173`.
 
 ## Deploy
 
-O projeto se configura sozinho no Render através do `render.yaml`. Frontend como Static Site, backend como Web Service e PostgreSQL gerenciado, todos no plano grátis. Cada `git push` no `main` dispara um redeploy automático dos serviços que mudaram.
+O frontend e o backend se configuram no Render através do `render.yaml`: frontend como Static Site e backend como Web Service, ambos no plano grátis. Cada `git push` no `main` dispara um redeploy automático dos serviços que mudaram.
+
+O banco fica no [Neon](https://neon.tech), também no plano grátis. Crie um projeto lá, copie a connection string (`postgresql://...?sslmode=require`) e cole em `DATABASE_URL` nas variáveis de ambiente do serviço `conversormoedas-api` no Render. As tabelas são criadas automaticamente na subida da API.
 
 ## Estrutura do projeto
 

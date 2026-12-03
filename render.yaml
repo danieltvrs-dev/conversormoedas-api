@@ -1,9 +1,3 @@
-databases:
-  - name: conversormoedas-db
-    plan: free
-    databaseName: conversormoedas
-    user: conversormoedas
-
 services:
   - type: web
     name: conversormoedas-api
@@ -13,10 +7,9 @@ services:
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     envVars:
+      # Postgres externo (Neon): cole a connection string no painel do Render.
       - key: DATABASE_URL
-        fromDatabase:
-          name: conversormoedas-db
-          property: connectionString
+        sync: false
       - key: CORS_ORIGINS
         value: https://conversormoedas-app.onrender.com
       - key: AWESOMEAPI_KEY
